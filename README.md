@@ -4,7 +4,7 @@ An animated ASCII portrait experience that transforms a portrait into a living, 
 
 ## Overview
 
-The project converts portrait image data into a grid of ASCII characters and animates the result in the browser. The current rendering includes a timed portrait reveal, a gradual face-centered zoom, flowing hair and ambient effects, and cursor-driven character movement and ripples.
+The project converts portrait image data into a grid of ASCII characters and animates the result in the browser. The current rendering includes a timed portrait reveal, a gradual face-centered zoom, flowing hair and ambient effects, and cursor-driven character movement and ripples. The optional Rainbow Effect icon adds reversible contour colour and silhouette particles without changing the generated portrait data.
 
 ## Project structure
 
@@ -12,6 +12,7 @@ The project converts portrait image data into a grid of ASCII characters and ani
 index.html                  Browser entry point
 styles.css                  Full-screen canvas styling
 wallpaper.js                Canvas renderer and animation
+rainbow-effect.js           Optional per-character colour transitions
 portrait-data.js            Generated ASCII portrait cells
 tools/
   asset/niku.png             Source portrait image

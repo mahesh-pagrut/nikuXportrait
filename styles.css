@@ -22,3 +22,106 @@ html, body {
   display: block;
   background-color: #000000;
 }
+
+#rainbow-toggle {
+  position: fixed;
+  z-index: 1;
+  top: max(16px, env(safe-area-inset-top));
+  right: max(16px, env(safe-area-inset-right));
+  display: grid;
+  align-items: center;
+  justify-items: center;
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  border: 1px solid rgba(205, 220, 245, 0.2);
+  border-radius: 50%;
+  background: rgba(8, 11, 19, 0.78);
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: border-color 220ms ease, background 220ms ease, box-shadow 220ms ease, transform 180ms ease;
+}
+
+#rainbow-toggle:hover {
+  border-color: rgba(205, 220, 245, 0.42);
+  transform: scale(1.06);
+}
+
+#rainbow-toggle:focus-visible {
+  outline: 2px solid #b6c4df;
+  outline-offset: 3px;
+}
+
+.rainbow-icon {
+  display: block;
+  width: 25px;
+  height: 25px;
+  overflow: visible;
+}
+
+.rainbow-icon path {
+  fill: none;
+  stroke: #8e96a5;
+  stroke-width: 1.15;
+  stroke-linecap: round;
+  transition: stroke 360ms ease, filter 360ms ease;
+}
+
+#rainbow-toggle[aria-checked="true"] {
+  border-color: rgba(132, 198, 241, 0.45);
+  background: rgba(12, 18, 30, 0.92);
+  box-shadow: 0 0 14px rgba(80, 145, 210, 0.2);
+}
+
+#rainbow-toggle[aria-checked="true"] .rainbow-icon path {
+  filter: drop-shadow(0 0 2px currentColor);
+}
+
+#rainbow-toggle[aria-checked="true"] .rainbow-icon path:nth-child(1) {
+  stroke: #ff657b;
+  color: #ff657b;
+}
+
+#rainbow-toggle[aria-checked="true"] .rainbow-icon path:nth-child(2) {
+  stroke: #ffad63;
+  color: #ffad63;
+}
+
+#rainbow-toggle[aria-checked="true"] .rainbow-icon path:nth-child(3) {
+  stroke: #f3e879;
+  color: #f3e879;
+}
+
+#rainbow-toggle[aria-checked="true"] .rainbow-icon path:nth-child(4) {
+  stroke: #66e4a4;
+  color: #66e4a4;
+}
+
+#rainbow-toggle[aria-checked="true"] .rainbow-icon path:nth-child(5) {
+  stroke: #5acbfa;
+  color: #5acbfa;
+}
+
+#rainbow-toggle[aria-checked="true"] .rainbow-icon path:nth-child(6) {
+  stroke: #b290ff;
+  color: #b290ff;
+}
+
+@media (max-width: 480px) {
+  #rainbow-toggle {
+    top: max(12px, env(safe-area-inset-top));
+    right: max(12px, env(safe-area-inset-right));
+    width: 40px;
+    height: 40px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #rainbow-toggle,
+  .rainbow-icon path {
+    transition-duration: 0.01ms;
+  }
+}
