@@ -49,6 +49,7 @@
   // Monochrome / cool-silver palette buckets (16 levels, pure black background)
   const BUCKETS = 16;
   const PALETTE = new Array(BUCKETS);
+  const PALETTE_RGB = new Array(BUCKETS);
   for (let i = 0; i < BUCKETS; i++) {
     const t = i / (BUCKETS - 1);
     const v = Math.round(32 + t * 223);
@@ -57,6 +58,50 @@
     const g = Math.min(255, Math.round(v * (0.985 + 0.015 * t)));
     const b = Math.min(255, Math.round(v + (t > 0.65 ? (t - 0.65) * 10 : 0)));
     PALETTE[i] = `rgb(${r},${g},${b})`;
+    PALETTE_RGB[i] = [r, g, b];
+  }
+
+  const rainbowEffect = window.RainbowEffect.create(DATA);
+  const RAINBOW_HUE_COUNT = rainbowEffect.hues.length;
+  const RAINBOW_PROGRESS_LEVELS = 8;
+  const RAINBOW_BUCKET_COUNT = BUCKETS * RAINBOW_HUE_COUNT * RAINBOW_PROGRESS_LEVELS;
+  const RAINBOW_STYLES = new Array(RAINBOW_BUCKET_COUNT);
+  const RAINBOW_GLOW_STYLES = rainbowEffect.hues.map(
+    hue => `rgb(${hue[0]},${hue[1]},${hue[2]})`
+  );
+  const RAINBOW_PARTICLE_SPRITES = new Array(RAINBOW_HUE_COUNT);
+  for (let h = 0; h < RAINBOW_HUE_COUNT; h++) {
+    const hue = rainbowEffect.hues[h];
+    const sprite = document.createElement('canvas');
+    sprite.width = 18;
+    sprite.height = 18;
+    const spriteCtx = sprite.getContext('2d');
+    const gradient = spriteCtx.createRadialGradient(9, 9, 0, 9, 9, 9);
+    gradient.addColorStop(0, `rgba(${hue[0]},${hue[1]},${hue[2]},0.95)`);
+    gradient.addColorStop(0.22, `rgba(${hue[0]},${hue[1]},${hue[2]},0.48)`);
+    gradient.addColorStop(0.62, `rgba(${hue[0]},${hue[1]},${hue[2]},0.1)`);
+    gradient.addColorStop(1, `rgba(${hue[0]},${hue[1]},${hue[2]},0)`);
+    spriteCtx.fillStyle = gradient;
+    spriteCtx.fillRect(0, 0, sprite.width, sprite.height);
+    RAINBOW_PARTICLE_SPRITES[h] = sprite;
+  }
+
+  for (let p = 0; p < RAINBOW_PROGRESS_LEVELS; p++) {
+    for (let h = 0; h < RAINBOW_HUE_COUNT; h++) {
+      const hue = rainbowEffect.hues[h];
+      const hueLum = hue[0] * 0.2126 + hue[1] * 0.7152 + hue[2] * 0.0722;
+      const strength = p / (RAINBOW_PROGRESS_LEVELS - 1);
+      for (let l = 0; l < BUCKETS; l++) {
+        const gray = PALETTE_RGB[l];
+        const grayLum = gray[0] * 0.2126 + gray[1] * 0.7152 + gray[2] * 0.0722;
+        const scale = grayLum / hueLum;
+        const r = Math.round(gray[0] * (1 - strength) + Math.min(255, hue[0] * scale) * strength);
+        const g = Math.round(gray[1] * (1 - strength) + Math.min(255, hue[1] * scale) * strength);
+        const b = Math.round(gray[2] * (1 - strength) + Math.min(255, hue[2] * scale) * strength);
+        const key = (p * RAINBOW_HUE_COUNT + h) * BUCKETS + l;
+        RAINBOW_STYLES[key] = `rgb(${r},${g},${b})`;
+      }
+    }
   }
 
   // Deterministic pseudo-random helper
@@ -182,7 +227,36 @@
   const glowX    = new Float32Array(N);
   const glowY    = new Float32Array(N);
   const glowAlpha = new Float32Array(N);
+  const glowHue = new Uint8Array(N);
+  const glowProgress = new Float32Array(N);
+  const glowHairRibbon = new Uint8Array(N);
+  const glowHueNext = new Int32Array(N);
   let glowCnt = 0;
+  const glowHueHeads = new Int32Array(RAINBOW_HUE_COUNT);
+
+  const rainbowChar = new Uint8Array(N);
+  const rainbowX = new Float32Array(N);
+  const rainbowY = new Float32Array(N);
+  const rainbowNext = new Int32Array(N);
+  const rainbowHeads = new Int32Array(RAINBOW_BUCKET_COUNT);
+  const rainbowCounts = new Uint32Array(RAINBOW_BUCKET_COUNT);
+
+  function queueRainbowCharacter(charIdx, sx, sy, lumBucket, cellIndex, elapsed) {
+    const progress = rainbowEffect.progress[cellIndex];
+    const flicker = rainbowEffect.transitioning
+      ? Math.sin(elapsed * (8.5 + seedA[cellIndex] * 3.5) + seedB[cellIndex] * 6.28)
+        * 0.035 * progress * (1 - progress)
+      : 0;
+    const pBucket = Math.round(clamp(progress + flicker, 0, 1) * (RAINBOW_PROGRESS_LEVELS - 1));
+    const hue = rainbowEffect.hueBucket[cellIndex];
+    const key = (pBucket * RAINBOW_HUE_COUNT + hue) * BUCKETS + lumBucket;
+    rainbowChar[cellIndex] = charIdx;
+    rainbowX[cellIndex] = sx;
+    rainbowY[cellIndex] = sy;
+    rainbowNext[cellIndex] = rainbowHeads[key];
+    rainbowHeads[key] = cellIndex;
+    rainbowCounts[key]++;
+  }
 
   // =========================================================================
   // 1. VIEWPORT & CAMERA SYSTEM (Phase 2 Cinematic Face Zoom + Responsive Fit)
@@ -602,6 +676,14 @@
   window.addEventListener('pointerleave', () => cursor.onLeave(), { passive: true });
   window.addEventListener('blur', () => cursor.onLeave(), { passive: true });
 
+  const rainbowToggle = document.getElementById('rainbow-toggle');
+  rainbowToggle.addEventListener('click', () => {
+    const enabled = !rainbowEffect.enabled;
+    rainbowEffect.setEnabled(enabled);
+    rainbowToggle.setAttribute('aria-checked', String(enabled));
+  });
+  rainbowToggle.addEventListener('pointerdown', (event) => event.stopPropagation());
+
   // =========================================================================
   // MAIN SIMULATION & RENDER LOOP (60 FPS)
   // =========================================================================
@@ -618,6 +700,8 @@
     lastTime = now;
 
     const elapsed = manualElapsed !== null ? manualElapsed : (now - startTime) * 0.001;
+    rainbowEffect.update(Math.max(0, rawDt));
+    const rainbowActive = rainbowEffect.active;
 
     // Update independent top-level systems
     camera.update(elapsed);
@@ -639,6 +723,11 @@
     // Reset per-frame draw buckets
     bucketCnt.fill(0);
     glowCnt = 0;
+    if (rainbowActive) {
+      rainbowCounts.fill(0);
+      rainbowHeads.fill(-1);
+      glowHueHeads.fill(-1);
+    }
 
     const scale = camera.scale;
     const offX = camera.offsetX;
@@ -913,20 +1002,35 @@
       // Frustum cull (vital for crisp 60 FPS during close-up zoom!)
       if (sx < -24 || sx > vw + 24 || sy < -24 || sy > vh + 24) continue;
 
-      // Assign into monochrome luminance bucket
+      // Preserve the original luminance bucket path when the optional effect is idle.
       const bIdx = clamp(Math.floor(((lum - 16) / 239) * (BUCKETS - 1)), 0, BUCKETS - 1);
-      const pos = bucketCnt[bIdx]++;
-      bucketChar[bIdx][pos] = charIdx;
-      bucketX[bIdx][pos] = sx;
-      bucketY[bIdx][pos] = sy;
+      if (rainbowActive && rainbowEffect.progress[i] > 0.02) {
+        queueRainbowCharacter(charIdx, sx, sy, bIdx, i, elapsed);
+      } else {
+        const pos = bucketCnt[bIdx]++;
+        bucketChar[bIdx][pos] = charIdx;
+        bucketX[bIdx][pos] = sx;
+        bucketY[bIdx][pos] = sy;
+      }
 
       // Subtle glow contribution for brightest highlights & shimmering eyes
-      if (lum > 186 || extraGlow > 0.14) {
-        const gStrength = clamp(((lum - 180) / 75) * 0.55 + extraGlow, 0.1, 1.0);
+      const rainbowGlow = rainbowActive
+        ? rainbowEffect.progress[i] * (reg === R_HAIR ? 0.92 : reg === R_BODY ? 0.64 : reg === R_AURA ? 0.58 : 0)
+        : 0;
+      if (lum > 186 || extraGlow > 0.14 || rainbowGlow > 0.08) {
+        const baseGlow = ((lum - 180) / 75) * 0.55 + extraGlow;
+        const gStrength = clamp(Math.max(baseGlow, rainbowGlow), 0.1, 1.0);
         glowChar[glowCnt] = charIdx;
         glowX[glowCnt] = sx;
         glowY[glowCnt] = sy;
         glowAlpha[glowCnt] = gStrength;
+        glowHue[glowCnt] = rainbowActive ? rainbowEffect.hueBucket[i] : 0;
+        glowProgress[glowCnt] = rainbowActive ? rainbowEffect.progress[i] : 0;
+        glowHairRibbon[glowCnt] = rainbowActive ? rainbowEffect.hairRibbon[i] : 0;
+        if (rainbowActive) {
+          glowHueNext[glowCnt] = glowHueHeads[glowHue[glowCnt]];
+          glowHueHeads[glowHue[glowCnt]] = glowCnt;
+        }
         glowCnt++;
       }
     }
@@ -1023,6 +1127,19 @@
       }
     }
 
+    if (rainbowActive) {
+      for (let key = 0; key < RAINBOW_BUCKET_COUNT; key++) {
+        const cnt = rainbowCounts[key];
+        if (cnt === 0) continue;
+        ctx.fillStyle = RAINBOW_STYLES[key];
+        let pos = rainbowHeads[key];
+        while (pos !== -1) {
+          ctx.fillText(RAMP[rainbowChar[pos]], rainbowX[pos], rainbowY[pos]);
+          pos = rainbowNext[pos];
+        }
+      }
+    }
+
     // =======================================================================
     // RENDER PASS 2: SUBTLE SILVER-WHITE BLOOM ON BRIGHTEST CHARACTERS & EYES
     // =======================================================================
@@ -1037,21 +1154,89 @@
       glowCtx.font = `600 ${gFontSize.toFixed(2)}px "SF Mono", "Menlo", "Consolas", monospace`;
       glowCtx.textAlign = 'center';
       glowCtx.textBaseline = 'middle';
-      glowCtx.fillStyle = 'rgba(236, 244, 255, 0.85)';
-
-      for (let j = 0; j < glowCnt; j++) {
-        if (glowAlpha[j] > 0.22) {
-          glowCtx.fillText(RAMP[glowChar[j]], glowX[j] * gsx, glowY[j] * gsy);
+      if (rainbowActive) {
+        glowCtx.fillStyle = 'rgba(236, 244, 255, 0.85)';
+        for (let j = 0; j < glowCnt; j++) {
+          if (glowAlpha[j] > 0.22 && glowProgress[j] < 0.99) {
+            glowCtx.globalAlpha = 1 - glowProgress[j];
+            glowCtx.fillText(RAMP[glowChar[j]], glowX[j] * gsx, glowY[j] * gsy);
+          }
+        }
+        for (let h = 0; h < RAINBOW_HUE_COUNT; h++) {
+          let j = glowHueHeads[h];
+          if (j === -1) continue;
+          glowCtx.fillStyle = RAINBOW_GLOW_STYLES[h];
+          while (j !== -1) {
+            if (glowAlpha[j] > 0.08 && glowProgress[j] > 0.02) {
+              glowCtx.globalAlpha = Math.min(1, glowProgress[j] * (glowHairRibbon[j] ? 1.6 : 0.85));
+              glowCtx.fillText(RAMP[glowChar[j]], glowX[j] * gsx, glowY[j] * gsy);
+            }
+            j = glowHueNext[j];
+          }
+        }
+        glowCtx.globalAlpha = 1;
+      } else {
+        glowCtx.fillStyle = 'rgba(236, 244, 255, 0.85)';
+        for (let j = 0; j < glowCnt; j++) {
+          if (glowAlpha[j] > 0.22) {
+            glowCtx.fillText(RAMP[glowChar[j]], glowX[j] * gsx, glowY[j] * gsy);
+          }
         }
       }
 
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      ctx.globalAlpha = 0.28;
+      ctx.globalAlpha = rainbowActive ? 0.44 : 0.28;
       if ('filter' in ctx) {
         ctx.filter = 'blur(3.5px)';
       }
       ctx.drawImage(glowCanvas, 0, 0, vw, vh);
+      ctx.restore();
+    }
+
+    const particleProgress = rainbowEffect.particleProgress;
+    if (particleProgress > 0.001) {
+      const particles = rainbowEffect.particles;
+      const particleLimit = vw * vh < 480000
+        ? Math.min(78, Math.max(32, Math.floor(vw * vh / 6000)), particles.count)
+        : particles.count;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      for (let sample = 0; sample < particleLimit; sample++) {
+        const i = Math.floor(sample * particles.count / particleLimit);
+        const phase = particles.phase[i];
+        const life = (elapsed * particles.speed[i] + phase) % 1;
+        const envelope = Math.sin(Math.PI * life);
+        const shimmer = particles.sparkle[i]
+          ? 0.55 + 0.45 * Math.sin(elapsed * particles.twinkle[i] + phase * 6.28)
+          : 0.78 + 0.22 * Math.sin(elapsed * particles.twinkle[i] + phase * 6.28);
+        const alpha = particleProgress * particles.alpha[i] * envelope * envelope * shimmer;
+        if (alpha < 0.018) continue;
+
+        const normalizedX = particles.x[i]
+          + Math.sin(elapsed * 0.37 + phase * 6.28) * particles.driftX[i];
+        const normalizedY = particles.y[i] - life * particles.rise[i]
+          + Math.sin(elapsed * 0.24 + phase * 6.28) * particles.driftY[i];
+        const sx = offX + normalizedX * SRC_W * scale;
+        const sy = offY + normalizedY * SRC_H * scale;
+        if (sx < -12 || sx > vw + 12 || sy < -12 || sy > vh + 12) continue;
+
+        const sparkleScale = particles.sparkle[i] ? 1 + shimmer * 0.35 : 1;
+        const size = particles.size[i] * clamp(scale, 0.72, 1.35) * sparkleScale;
+        const sprite = RAINBOW_PARTICLE_SPRITES[particles.hue[i]];
+        ctx.globalAlpha = alpha;
+        ctx.drawImage(sprite, sx - size * 3, sy - size * 3, size * 6, size * 6);
+        ctx.fillStyle = RAINBOW_GLOW_STYLES[particles.hue[i]];
+        ctx.globalAlpha = alpha * 0.95;
+        ctx.beginPath();
+        ctx.arc(sx, sy, particles.sparkle[i] ? size * 0.82 : size * 0.72, 0, Math.PI * 2);
+        ctx.fill();
+        if (particles.sparkle[i] && shimmer > 0.8) {
+          ctx.fillStyle = '#ffffff';
+          ctx.globalAlpha = alpha * 0.65;
+          ctx.fillRect(sx - 0.45, sy - 0.45, 0.9, 0.9);
+        }
+      }
       ctx.restore();
     }
 
@@ -1073,6 +1258,10 @@
         blink: eyeSystem.blink,
         gazeX: eyeSystem.gazeX,
         gazeY: eyeSystem.gazeY,
+        rainbowEnabled: rainbowEffect.enabled,
+        rainbowTransitioning: rainbowEffect.transitioning,
+        rainbowProgress: rainbowEffect.averageProgress,
+        rainbowParticleProgress: rainbowEffect.particleProgress,
       };
     }
   };
